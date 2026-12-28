@@ -25,7 +25,8 @@
     async exit() { await this.save(); window.close(); setTimeout(() => this.ui.show('message', '안전하게 저장했습니다. 이 탭을 닫아 주세요.'), 200); }
     applySettings() { this.audio.setVolume(this.set.volume); }
     fullscreen(on) { if (on) document.documentElement.requestFullscreen().then(() => navigator.keyboard?.lock?.(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE'])).catch(() => this.toast('전체 화면을 쓸 수 없습니다')); else if (document.fullscreenElement) document.exitFullscreen(); }
-    async resume() { this.audio.start(); try { await $('#view').requestPointerLock(); } catch { if (this.state !== 'play') this.ui.show('ready'); } }
+    async resume() { this.audio.start(); try { await $('#view').requestPointerLock(); } catch { if (this.state === 'play' || !this.meta) return; if (this.free || this.ui.name === 'ready') { this.free = true; this.enter(); this.toast('마우스 잠금 없이 플레이합니다. 화면 가장자리로 가면 계속 돌아갑니다'); } else this.ui.show('ready'); } }
+    enter() { this.stow(); this.state = 'play'; this.ui.show(null); }
     stow() { const c = this.inv?.cursor; if (c) { const left = this.inv.add(c.id, c.n, c.uses); if (left) this.throwItem({ ...c, n: left }); this.inv.cursor = null; } }
     bag() { this.state = 'bag'; this.release(); this.ui.show('bag'); document.exitPointerLock(); }
     release() { this.keys.clear(); this.mouse = {}; this.mine = null; }
@@ -33,12 +34,12 @@
     toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(this.tt); this.tt = setTimeout(() => e.classList.remove('on'), 1800); }
     bind() {
       const v = $('#view');
-      document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === v) { if (this.player && this.meta) { this.stow(); this.state = 'play'; this.ui.show(null); } } else this.pause(); });
+      document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement === v) { this.free = false; if (this.player && this.meta) this.enter(); } else this.pause(); });
       document.addEventListener('mousemove', (e) => { if (!this.playing) return; const p = this.player, k = 0.0022 * this.set.sens; p.yaw -= e.movementX * k; p.pitch = Math.max(-1.55, Math.min(1.55, p.pitch - e.movementY * k)); });
       document.addEventListener('mousedown', (e) => { if (!this.playing) return; e.preventDefault(); this.mouse[e.button] = true; if (e.button === 0) this.attack(); if (e.button === 2) { this.useT = 0; this.use(); } }); document.addEventListener('mouseup', (e) => { this.mouse[e.button] = false; if (e.button === 0) this.mine = null; });
       document.addEventListener('contextmenu', (e) => e.preventDefault()); document.addEventListener('wheel', (e) => { if (this.playing) this.pickSlot((this.sel + Math.sign(e.deltaY) + 9) % 9); }, { passive: true });
       document.addEventListener('keydown', (e) => {
-        if (this.state === 'bag' && (e.code === 'KeyE' || e.code === 'Escape')) { e.preventDefault(); return void this.resume(); } if (!this.playing) return; if (e.code !== 'F11' && e.code !== 'F12') e.preventDefault(); if (e.repeat) return; this.keys.add(e.code);
+        if (this.state === 'bag' && (e.code === 'KeyE' || e.code === 'Escape')) { e.preventDefault(); return void this.resume(); } if (!this.playing) return; if (e.code !== 'F11' && e.code !== 'F12') e.preventDefault(); if (e.repeat) return; if (e.code === 'Escape' && this.free) return void this.pause(); this.keys.add(e.code);
         if (/^Digit[1-9]$/.test(e.code)) this.pickSlot(+e.code[5] - 1); if (e.code === 'KeyE') this.bag(); if (e.code === 'KeyQ') { const s = this.inv.take(this.sel, 1); if (s) this.throwItem(s); }
         if (e.code === 'Space' && !this.survival) { const n = performance.now(); if (n - (this.tap || 0) < 280) { this.player.fly = !this.player.fly; this.player.vel[1] = 0; this.tap = 0; } else this.tap = n; }
       });
@@ -76,7 +77,7 @@
       if (this.survival) { p.tired += dt * (this.difficulty ? 0.022 + (p.run ? 0.07 : 0) : 0); if (p.tired > 1) { p.tired -= 1; p.food = Math.max(0, p.food - 1); } if (p.food >= 15 && p.hp < 20) { p.heal += dt; if (p.heal > 2.5) { p.heal = 0; p.hp = Math.min(20, p.hp + 1); p.tired += 0.35; } } if (p.food <= 0) { p.starve += dt; if (p.starve > 4) { p.starve = 0; if (p.hp > [20, 8, 2, 0][this.difficulty]) this.hurt(1, null, '굶주림을 이기지 못했습니다'); } } if (head) { p.air -= dt; if (p.air < 0) { p.air = 1; this.hurt(2, null, '숨이 막혔습니다'); } } else p.air = Math.min(12, p.air + dt * 5); } p.head = head;
     }
     tick(dt) {
-      const p = this.player; for (let t = dt; t > 1e-6 && !p.dead; t -= 1 / 60) this.move(Math.min(t, 1 / 60)); p.hurtT -= dt; this.useT -= dt; this.hitT -= dt; this.time = (this.time + dt / DAY) % 1; this.ents.update(dt); this.world.tickFluid(dt); this.audio.music(dt, this.env.day); if (p.dead) return; this.target = raycast(this.world, this.eye, this.dir, REACH); const h = this.target;
+      const p = this.player; if (this.free && this.playing) { const x = this.ui.mx / innerWidth; if (x < 0.06) p.yaw += dt * 2; else if (x > 0.94) p.yaw -= dt * 2; } for (let t = dt; t > 1e-6 && !p.dead; t -= 1 / 60) this.move(Math.min(t, 1 / 60)); p.hurtT -= dt; this.useT -= dt; this.hitT -= dt; this.time = (this.time + dt / DAY) % 1; this.ents.update(dt); this.world.tickFluid(dt); this.audio.music(dt, this.env.day); if (p.dead) return; this.target = raycast(this.world, this.eye, this.dir, REACH); const h = this.target;
       if (this.mouse[0] && h && this.hitT <= 0 && BLOCKS[h.b].hardness < Infinity) { const same = this.mine && this.mine.x === h.x && this.mine.y === h.y && this.mine.z === h.z; if (!same) this.mine = { x: h.x, y: h.y, z: h.z, t: 0, s: 0 }; const m = this.mine, need = this.survival ? mineTime(h.b, this.inv.slots[this.sel]) : 0.12; m.t += dt; m.s -= dt; m.f = m.t / need; if (this.swing <= 0) this.swing = 1; if (m.s < 0) { m.s = 0.24; if (this.survival) { this.audio.block(BLOCKS[h.b].sound, 0.4); this.ents.burst([h.x + 0.5 + h.n[0] * 0.5, h.y + 0.5 + h.n[1] * 0.5, h.z + 0.5 + h.n[2] * 0.5], [1, 1, 1], 2, BLOCKS[h.b].tex[1], 0.5); } } if (m.f >= 1) { this.breakBlock(h); this.mine = null; } } else this.mine = null;
       if (this.mouse[2] && this.useT <= 0) this.use(); if ((this.saveT += dt) > 20) this.save();
     }
