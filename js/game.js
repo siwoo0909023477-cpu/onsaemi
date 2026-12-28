@@ -82,7 +82,23 @@
       if (this.mouse[2] && this.useT <= 0) this.use(); if ((this.saveT += dt) > 20) this.save();
     }
     outline(b, q, col, t = 0.012) { const e = 0.003; for (let a = 0; a < 3; a++) for (const i of [0, 1]) for (const j of [0, 1]) { const c = [0, 0, 0], s = [t, t, t], u = (a + 1) % 3, v = (a + 2) % 3; s[a] = 1 + e * 2; c[a] = q[a] + 0.5; c[u] = q[u] + (i ? 1 + e : -e); c[v] = q[v] + (j ? 1 + e : -e); const l = Tex.layer('white'); b.box(c, s, [l, l, l], col, 2); } }
-    drawHand(dt) { const b = this.r.hand; b.reset(); if (!this.player || !this.inv || this.state === 'loading' || this.player.dead) return; this.swing = Math.max(0, this.swing - dt * 4.5); const p = this.player, s = this.inv.slots[this.sel], k = Math.sin((1 - this.swing) * Math.PI) * (this.swing > 0 ? 1 : 0), bx = Math.sin(p.bob) * 0.02, by = -Math.abs(Math.cos(p.bob)) * 0.02, l = this.lit || 1, a = -0.6 - k * 0.5, c = Math.cos(a), q = Math.sin(a), xf = (o) => ([x, y, z]) => { const X = x * c + z * q, Z = -x * q + z * c, t = -k * 0.7, Y = y * Math.cos(t) - Z * Math.sin(t), Q = y * Math.sin(t) + Z * Math.cos(t); return [o[0] + X + bx - k * 0.18, o[1] + Y + by + k * 0.1, o[2] + Q - k * 0.12]; }; if (s) Ents.itemModel(b, s.id, ITEMS.get(s.id).tool ? 0.62 : 0.36, l, xf([0.56, -0.38, -0.95])); else { const w = Tex.layer('white'); b.box([0, 0, 0.1], [0.17, 0.17, 0.6], [w, w, w], [0.55, 0.4, 0.62], l, xf([0.55, -0.42, -0.85])); b.box([0, 0, -0.26], [0.19, 0.19, 0.16], [w, w, w], [0.95, 0.78, 0.62], l, xf([0.55, -0.42, -0.85])); } }
+    // 장갑 낀 손: 팔꿈치 아래만 보이고, 손목을 축으로 짧게 휘두른다. 앞은 -z
+    drawHand(dt) {
+      const b = this.r.hand; b.reset(); if (!this.player || !this.inv || this.state === 'loading' || this.player.dead) return;
+      this.swing = Math.max(0, this.swing - dt * 4.2);
+      const p = this.player, s = this.inv.slots[this.sel], it = s && ITEMS.get(s.id), l = this.lit || 1, w = Tex.layer('white'), W = [w, w, w], t = 1 - this.swing;
+      const k = this.swing > 0 ? (t < 0.3 ? Math.sin(t / 0.3 * Math.PI / 2) : Math.cos((t - 0.3) / 0.7 * Math.PI / 2)) : 0; // 빠르게 내리치고 천천히 돌아온다
+      const ox = 0.4 + Math.sin(p.bob) * 0.012 - k * 0.1, oy = -0.36 - Math.abs(Math.cos(p.bob)) * 0.012 + k * 0.05, oz = -0.8 - k * 0.1;
+      const turn = (pitch, yaw) => { const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw); return ([x, y, z]) => { const Y = y * cp - z * sp, Z = y * sp + z * cp; return [ox + x * cy + Z * sy, oy + Y, oz - x * sy + Z * cy]; }; };
+      const arm = turn(0.62 - k * 0.12, 0.5), hand = turn(0.35 - k * 0.75, 0.42), glove = [0.88, 0.5, 0.42], dark = [0.68, 0.34, 0.34], box = (c, z, col, f, g = l) => b.box(c, z, W, col, g, f);
+      box([0, -0.01, 0.3], [0.085, 0.08, 0.42], [0.36, 0.3, 0.56], arm); box([0, 0, 0.085], [0.115, 0.105, 0.05], [0.93, 0.87, 0.74], arm); box([0, 0.056, 0.085], [0.035, 0.012, 0.03], [0.5, 0.95, 0.75], arm, 2);
+      box([0, 0, -0.01], [0.115, 0.06, 0.12], glove, hand);
+      const grip = !!s; // 물건을 들면 손가락을 말아 쥔다
+      for (let i = 0; i < 4; i++) { const x = -0.044 + i * 0.0293, n = [0.052, 0.062, 0.058, 0.044][i]; box([x, 0.004, -0.07 - n / 2], [0.025, 0.036, n], glove, hand); if (grip) box([x, 0.036, -0.075 - n], [0.025, 0.05, 0.026], dark, hand); else box([x, -0.012, -0.08 - n], [0.024, 0.034, 0.03], dark, hand); }
+      box([-0.072, 0.012, -0.035], [0.032, 0.036, 0.075], dark, hand); if (grip) box([-0.062, 0.04, -0.075], [0.03, 0.045, 0.028], glove, hand);
+      if (!s) return; const tool = !!it.tool, flat = !it.block || CROSS[it.block], r = tool ? 0.2 : flat ? -0.35 : 0.5, cr = Math.cos(r), sr = Math.sin(r);
+      Ents.itemModel(b, s.id, tool ? 0.44 : flat ? 0.26 : 0.17, l, ([x, y, z]) => { const X = x * cr + z * sr, Z = (-x * sr + z * cr) * (flat && !tool ? 0.3 : 1); return hand(tool ? [X * 0.35 + 0.0, y + 0.17, Z * 0.35 - x * 0.75 - 0.2] : [X, y + (flat ? 0.12 : 0.115), Z - 0.07]); });
+    }
     frame(now) {
       requestAnimationFrame((t) => this.frame(t)); const raw = (now - this.last) / 1000, dt = Math.min(0.1, Math.max(0, raw)); this.last = now; this.clock += dt; this.fa[0]++; this.fa[1] += raw; if (this.fa[1] >= 0.5) { this.fps = Math.round(this.fa[0] / this.fa[1]); this.fa = [0, 0]; }
       const p = this.player, S = this.set, live = !!this.meta; let cam;
